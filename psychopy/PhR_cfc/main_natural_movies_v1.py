@@ -9,7 +9,10 @@ following the frame-count playback in psychopy2/set1.py.
 
 Uses one window, waits for a TTL HIGH in channel 2 or keyboard input, and waits
 five seconds before and after presentation. Channel 1 pulses on the first screen
-frame of each repeat; channel 3 signals the end of the session.
+frame of each repeat and again after its final movie-frame flip (also on Escape).
+The end pulse stays HIGH for two measured refresh intervals, followed by a LOW
+gap of two refresh intervals before the next repeat. These waits use time.sleep;
+the last movie frame remains visible throughout. Channel 3 signals session end.
 
 Key bindings:
     Escape      : end session during playback
@@ -118,16 +121,29 @@ def main(p, exp_name, logdir, monitor_name, screen_idx, com_port, code_on, code_
                 movie.seek(p.offset)
                 movie.play()
 
+                stop_loop = False
                 for i in range(n_frames):
                     dlp.write(code_on if i == 0 else code_off)
                     movie.draw()
                     win.flip()
                     frame_counter += 1
                     if event.getKeys(['escape']):
-                        raise StopIteration
+                        stop_loop = True
+                        break
 
-                # Also end the onset pulse when a repeat lasts only one frame.
+                # Keep onset and end pulses distinct, even after just one frame.
                 dlp.write(code_off)
+                if i == 0:
+                    time.sleep(1.0 / frame_rate)
+
+                # Pulse at presentation end while holding the final movie frame.
+                dlp.write(code_on)
+                time.sleep(2.0 / frame_rate)
+                dlp.write(code_off)
+                time.sleep(2.0 / frame_rate)
+
+                if stop_loop:
+                    raise StopIteration
 
         except StopIteration:
             pass
